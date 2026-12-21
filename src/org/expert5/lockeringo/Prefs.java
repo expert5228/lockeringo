@@ -15,6 +15,8 @@ public class Prefs {
     public static final String K_ROOT = "anti_oom_root";
     public static final String K_DARK = "dark_theme";
     public static final String K_LOCKED = "locked_packages";
+    public static final String K_SHOW_SYS = "show_system_apps";
+    public static final String K_NOTIF_ICON = "notif_icon_mode";
 
     public static SharedPreferences sp(Context c) {
         return c.getSharedPreferences(NAME, Context.MODE_PRIVATE);
@@ -93,5 +95,16 @@ public class Prefs {
         }
         sp(c).edit().putString(K_LOCKED, sb.toString()).commit();
     }
-}
 
+    public static boolean isShowSystem(Context c) {
+        return sp(c).getBoolean(K_SHOW_SYS, false);
+    }
+
+    public static int getNotifIconMode(Context c) {
+        return sp(c).getInt(K_NOTIF_ICON, 0);
+    }
+
+    public static void setInt(Context c, String k, int v) {
+        sp(c).edit().putInt(k, v).commit();
+    }
+}

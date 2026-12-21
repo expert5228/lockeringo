@@ -71,7 +71,7 @@ public class LockActivity extends Activity {
         center.addView(tvName);
 
         TextView tvStatus = new TextView(this);
-        tvStatus.setText("Заблокированно");
+        tvStatus.setText("Заблокировано");
         tvStatus.setGravity(Gravity.CENTER);
         tvStatus.setTextSize(14f);
         tvStatus.setPadding(0, (int) (4 * d), 0, (int) (14 * d));
@@ -193,4 +193,3 @@ public class LockActivity extends Activity {
         }
     }
 }
-

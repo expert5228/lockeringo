@@ -34,6 +34,8 @@ import java.util.Set;
 public class MainActivity extends Activity {
     private boolean pinDialogOpen = false;
     private boolean darkSnapshot;
+    private boolean showSysSnapshot;
+    private ListView listView;
     private AppAdapter adapter;
 
     private static class AppItem {
@@ -44,6 +46,7 @@ public class MainActivity extends Activity {
 
     protected void onCreate(Bundle savedInstanceState) {
         darkSnapshot = Prefs.isDarkTheme(this);
+        showSysSnapshot = Prefs.isShowSystem(this);
         setTheme(Prefs.themeRes(this));
         super.onCreate(savedInstanceState);
 
@@ -95,10 +98,10 @@ public class MainActivity extends Activity {
 
         root.addView(bar);
 
-        ListView lv = new ListView(this);
+        listView = new ListView(this);
         adapter = new AppAdapter(loadApps());
-        lv.setAdapter(adapter);
-        root.addView(lv, new LinearLayout.LayoutParams(
+        listView.setAdapter(adapter);
+        root.addView(listView, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(root);
@@ -125,7 +128,14 @@ public class MainActivity extends Activity {
             startActivity(i);
             return;
         }
-        if (adapter != null) adapter.notifyDataSetChanged();
+        boolean curSys = Prefs.isShowSystem(this);
+        if (showSysSnapshot != curSys) {
+            showSysSnapshot = curSys;
+            adapter = new AppAdapter(loadApps());
+            if (listView != null) listView.setAdapter(adapter);
+        } else if (adapter != null) {
+            adapter.notifyDataSetChanged();
+        }
     }
 
     private void showPinSetupDialog(final boolean firstTime) {
@@ -177,16 +187,51 @@ public class MainActivity extends Activity {
 
     private List<AppItem> loadApps() {
         PackageManager pm = getPackageManager();
+        HashSet<String> pkgs = new HashSet<String>();
+
         Intent main = new Intent(Intent.ACTION_MAIN);
         main.addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> ris = pm.queryIntentActivities(main, 0);
-
-        HashSet<String> pkgs = new HashSet<String>();
         for (ResolveInfo r : ris) {
             if (r.activityInfo != null) pkgs.add(r.activityInfo.packageName);
         }
-        pkgs.add("com.android.settings");
-        pkgs.add("com.android.packageinstaller");
+
+        HashSet<String> alwaysKeep = new HashSet<String>();
+        alwaysKeep.add("com.android.settings");
+        alwaysKeep.add("com.android.packageinstaller");
+        alwaysKeep.add("com.android.gallery");
+        alwaysKeep.add("com.android.gallery3d");
+        alwaysKeep.add("com.sec.android.gallery3d");
+        pkgs.addAll(alwaysKeep);
+
+        boolean showSys = Prefs.isShowSystem(this);
+        if (showSys) {
+            List<ApplicationInfo> all = pm.getInstalledApplications(0);
+            for (ApplicationInfo ai : all) {
+                if ((ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0) {
+                    pkgs.add(ai.packageName);
+                }
+            }
+        } else {
+            HashSet<String> filtered = new HashSet<String>();
+            for (String pkg : pkgs) {
+                if (alwaysKeep.contains(pkg)) {
+                    filtered.add(pkg);
+                    continue;
+                }
+                if ("com.android.systemui".equals(pkg)) continue;
+                try {
+                    ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+                    boolean isSys = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+                    if (!isSys || isUserFacingBasic(pkg)) {
+                        filtered.add(pkg);
+                    }
+                } catch (Throwable t) {
+                }
+            }
+            pkgs = filtered;
+        }
+
         pkgs.remove(Prefs.PKG);
 
         List<AppItem> out = new ArrayList<AppItem>();
@@ -198,6 +243,9 @@ public class MainActivity extends Activity {
                 AppItem item = new AppItem();
                 item.pkg = pkg;
                 item.name = pm.getApplicationLabel(ai).toString();
+                if ("com.android.systemui".equals(pkg)) {
+                    item.name = item.name + " [ОПАСНО]";
+                }
                 item.icon = pm.getApplicationIcon(ai);
                 out.add(item);
             } catch (Throwable t) {
@@ -209,6 +257,10 @@ public class MainActivity extends Activity {
             }
         });
         return out;
+    }
+
+    private boolean isUserFacingBasic(String pkg) {
+        return pkg.contains("gallery") || pkg.contains("settings") || pkg.contains("packageinstaller");
     }
 
     private class AppAdapter extends BaseAdapter {

@@ -14,6 +14,7 @@ import android.os.IBinder;
 import android.os.Process;
 import java.io.File;
 import java.io.InputStream;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.List;
 
@@ -158,12 +159,44 @@ public class LockService extends Service {
     }
 
     private Notification buildNotification() {
-        int icon = getResources().getIdentifier("ic_launcher", "drawable", getPackageName());
+        int mode = Prefs.getNotifIconMode(this);
+        String resName = "ic_launcher";
+        if (mode == 1) resName = "noti_2d";
+        else if (mode == 2) resName = "blank";
+
+        int icon = getResources().getIdentifier(resName, "drawable", getPackageName());
+        if (icon == 0) icon = getResources().getIdentifier("ic_launcher", "drawable", getPackageName());
         if (icon == 0) icon = android.R.drawable.ic_lock_lock;
-        Notification n = new Notification(icon, "Lockeringo", System.currentTimeMillis());
+
         Intent i = new Intent(this, MainActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        PendingIntent pi = PendingIntent.getActivity(this, 0, i, 0);
+        PendingIntent pi = null;
+        try {
+            pi = PendingIntent.getActivity(this, 0, i, 0);
+        } catch (Throwable t) {
+        }
+
+        if (Prefs.sdk() >= 21) {
+            try {
+                Class<?> bCls = Class.forName("android.app.Notification$Builder");
+                Constructor<?> ctor = bCls.getConstructor(Context.class);
+                Object b = ctor.newInstance(this);
+                bCls.getMethod("setSmallIcon", int.class).invoke(b, Integer.valueOf(icon));
+                bCls.getMethod("setContentTitle", CharSequence.class).invoke(b, "Lockeringo");
+                bCls.getMethod("setContentText", CharSequence.class).invoke(b, "Защита активна");
+                bCls.getMethod("setTicker", CharSequence.class).invoke(b, "Lockeringo");
+                bCls.getMethod("setOngoing", boolean.class).invoke(b, Boolean.TRUE);
+                if (pi != null) {
+                    bCls.getMethod("setContentIntent", PendingIntent.class).invoke(b, pi);
+                }
+                Notification n = (Notification) bCls.getMethod("build").invoke(b);
+                n.flags |= Notification.FLAG_NO_CLEAR | Notification.FLAG_ONGOING_EVENT;
+                return n;
+            } catch (Throwable t) {
+            }
+        }
+
+        Notification n = new Notification(icon, "Lockeringo", System.currentTimeMillis());
         try {
             Method m = Notification.class.getMethod("setLatestEventInfo", Context.class, CharSequence.class, CharSequence.class, PendingIntent.class);
             m.invoke(n, this, "Lockeringo", "Защита активна", pi);
