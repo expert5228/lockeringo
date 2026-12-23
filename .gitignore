@@ -4,3 +4,4 @@ build/
 *.dex
 *.ap_
 .DS_Store
+*.keystore
